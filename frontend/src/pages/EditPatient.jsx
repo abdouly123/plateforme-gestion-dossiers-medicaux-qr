@@ -1,11 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate }       from 'react-router-dom';
-import axios                            from 'axios';
+import API                              from '../services/api'; // ✅ Utiliser l'instance API configurée
 import toast                            from 'react-hot-toast';
 import Navbar                           from '../components/Navbar';
 import { ArrowLeftIcon }                from '@heroicons/react/24/outline';
 
-const API_URL      = 'http://localhost:5000/api';
 const SEXES        = ['Masculin', 'Féminin'];
 const GROUPES_SANG = ['A+','A-','B+','B-','AB+','AB-','O+','O-','Non déterminé'];
 
@@ -22,25 +21,24 @@ export default function EditPatient() {
     codePostal: '', groupeSanguin: 'Non déterminé'
   });
 
-  const abortRef    = useRef(null);
-  const fetchedRef  = useRef(false);
-
   // ✅ Charger le patient une seule fois
   useEffect(() => {
-    if (fetchedRef.current) return;
-    fetchedRef.current = true;
+    // Le contrôleur d'annulation est local au `useEffect`
+    const abortController = new AbortController();
+
+    // ✅ Variable pour suivre si le composant est toujours monté
+    let isMounted = true;
 
     const fetchPatient = async () => {
-      abortRef.current = new AbortController();
       try {
-        const token    = localStorage.getItem('token');
-        const { data } = await axios.get(`${API_URL}/patients/${id}`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal:  abortRef.current.signal
+        const { data } = await API.get(`/patients/${id}`, {
+          signal: abortController.signal
         });
 
         if (data.success && data.data) {
-          const p = data.data;
+          // ✅ Ne met à jour l'état que si le composant est monté
+          if (!isMounted) return;
+          const p = data.data; // Renommer pour plus de clarté
           setForm({
             nom:           p.nom           || '',
             prenom:        p.prenom        || '',
@@ -57,16 +55,25 @@ export default function EditPatient() {
           });
         }
       } catch (err) {
-        if (err.name === 'AbortError' || err.name === 'CanceledError') return;
-        toast.error('❌ Erreur chargement patient');
-        navigate('/patients');
+        // ✅ Ignorer silencieusement l'erreur d'annulation
+        if (err.name === 'CanceledError') return;
+
+        // ✅ Ne pas afficher d'erreur si le composant est démonté
+        if (isMounted) {
+          toast.error('❌ Erreur chargement patient');
+          navigate('/patients');
+        }
       } finally {
-        setFetching(false);
+        if (isMounted) {
+          setFetching(false);
+        }
       }
     };
 
     fetchPatient();
-    return () => abortRef.current?.abort();
+
+    // ✅ Fonction de nettoyage qui annule la requête si le composant est démonté
+    return () => { isMounted = false; abortController.abort(); };
   }, [id, navigate]);
 
   const handleChange = (e) => {
@@ -99,9 +106,7 @@ export default function EditPatient() {
 
     setLoading(true);
     try {
-      const token    = localStorage.getItem('token');
-      const response = await axios.put(`${API_URL}/patients/${id}`, form, {
-        headers: { Authorization: `Bearer ${token}` }
+      const response = await API.put(`/patients/${id}`, form, {
       });
 
       if (response.data.success) {

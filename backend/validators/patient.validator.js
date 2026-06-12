@@ -30,9 +30,9 @@ export const patientSchema = Joi.object({
       'any.required': 'La date de naissance est obligatoire'
     }),
 
-  sexe: Joi.string().valid('Homme', 'Femme').required()
+  sexe: Joi.string().valid('Homme', 'Femme', 'Masculin', 'Féminin').required()
     .messages({
-      'any.only': 'Le sexe doit être Homme ou Femme',
+      'any.only': 'Le sexe doit être Masculin ou Féminin',
       'any.required': 'Le sexe est obligatoire'
     }),
 

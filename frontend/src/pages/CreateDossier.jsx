@@ -1,11 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate }                    from 'react-router-dom';
-import axios                                          from 'axios';
+import API                                            from '../services/api';
 import toast                                          from 'react-hot-toast';
 import Navbar                                         from '../components/Navbar';
 import { ArrowLeftIcon }                              from '@heroicons/react/24/outline';
-
-const API_URL = 'http://localhost:5000/api';
 
 export default function CreateDossier() {
   const { patientId } = useParams();
@@ -36,35 +34,25 @@ export default function CreateDossier() {
       setLoading(true);
       setError(null);
 
-      const token = localStorage.getItem('token');
-      if (!token) { navigate('/login'); return; }
       if (!patientId) { setError('ID patient manquant'); setLoading(false); return; }
 
-      const headers = { Authorization: `Bearer ${token}` };
+      // ✅ Un seul appel API suffit grâce aux améliorations du backend
+      const { data } = await API.get(`/dossiers/patient/${patientId}`);
 
-      // ✅ Les 2 requêtes en parallèle
-      const [patientRes, dossierRes] = await Promise.allSettled([
-        axios.get(`${API_URL}/patients/${patientId}`,         { headers }),
-        axios.get(`${API_URL}/dossiers/patient/${patientId}`, { headers })
-      ]);
-
-      // ✅ Patient
-      if (patientRes.status === 'rejected' || !patientRes.value.data?.success) {
-        setError('Patient non trouvé');
-        setLoading(false);
-        return;
-      }
-      setPatient(patientRes.value.data.data);
-
-      // ✅ Dossier existant → rediriger
-      if (
-        dossierRes.status === 'fulfilled' &&
-        dossierRes.value.data?.success &&
-        dossierRes.value.data?.data
-      ) {
-        toast.error('⚠️ Ce patient a déjà un dossier');
-        navigate(`/patients/${patientId}/dossier`);
-        return;
+      if (data.success && data.data) {
+        // Si le dossier n'est PAS nouveau (isNew: false), c'est qu'il existe déjà.
+        if (!data.data.isNew) {
+          // ✅ CORRECTION : Rediriger vers la page de détail du patient, qui affichera le dossier.
+          // La page de détail se chargera d'afficher le message approprié.
+          toast.error('Ce patient a déjà un dossier. Redirection...');
+          navigate(`/patients/${patientId}`);
+          return;
+        }
+        // Le patient existe et n'a pas de dossier, on peut continuer.
+        setPatient(data.data.patient);
+      } else {
+        // Gère le cas où le patient lui-même n'est pas trouvé.
+        setError(data.message || 'Patient non trouvé');
       }
 
     } catch (err) {
@@ -129,11 +117,9 @@ export default function CreateDossier() {
 
     setSubmitting(true);
     try {
-      const token = localStorage.getItem('token');
-      const { data } = await axios.post(
-        `${API_URL}/dossiers`,
+      const { data } = await API.post(
+        '/dossiers',
         { patient: patientId, ...formData },
-        { headers: { Authorization: `Bearer ${token}` } }
       );
 
       if (data.success) {

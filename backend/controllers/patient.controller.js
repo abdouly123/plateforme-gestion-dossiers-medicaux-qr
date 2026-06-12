@@ -1,8 +1,6 @@
 import Patient from '../models/Patient.js';
 import QRCode from 'qrcode';
-import mongoose from 'mongoose';
-
-const isValidObjectId = id => mongoose.Types.ObjectId.isValid(id);
+import asyncHandler from '../routes/asyncHandler.js';
 
 const escapeRegex = str => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -32,7 +30,8 @@ const generateQRCode = async data => {
 const findDuplicatePatient = async ({ email, telephone }, excludeId = null) => {
   const conditions = [];
 
-  if (email) {
+  // On ne cherche un doublon par email que si un email est explicitement fourni et non vide.
+  if (email !== undefined && email !== null && email !== '') {
     conditions.push({ email });
   }
 
@@ -61,11 +60,8 @@ const findDuplicatePatient = async ({ email, telephone }, excludeId = null) => {
 // ============================================================
 // POST /api/patients
 // ============================================================
-export const createPatient = async (req, res) => {
-  try {
+export const createPatient = asyncHandler(async (req, res) => {
     const {
-      nom,
-      prenom,
       dateNaissance,
       sexe,
       telephone,
@@ -76,22 +72,7 @@ export const createPatient = async (req, res) => {
       groupeSanguin,
       allergies,
       observations
-    } = req.body;
-
-    const manquants = [];
-
-    if (!nom?.trim()) manquants.push('nom');
-    if (!prenom?.trim()) manquants.push('prénom');
-    if (!dateNaissance) manquants.push('date de naissance');
-    if (!sexe) manquants.push('sexe');
-    if (!telephone?.trim()) manquants.push('téléphone');
-
-    if (manquants.length) {
-      return res.status(400).json({
-        success: false,
-        message: `Champs obligatoires manquants : ${manquants.join(', ')}`
-      });
-    }
+    } = req.body; // Joi a déjà validé les champs requis
 
     const emailNormalized = normalizeEmail(email);
     const telephoneNormalized = normalizeTelephone(telephone);
@@ -123,8 +104,8 @@ export const createPatient = async (req, res) => {
     }
 
     const patient = new Patient({
-      nom: nom.trim(),
-      prenom: prenom.trim(),
+      nom: req.body.nom.trim(),
+      prenom: req.body.prenom.trim(),
       dateNaissance,
       sexe,
       telephone: telephoneNormalized,
@@ -164,31 +145,12 @@ export const createPatient = async (req, res) => {
       data: response
     });
 
-  } catch (error) {
-    if (error.code === 11000) {
-      const champ = Object.keys(error.keyPattern || {})[0] || 'champ unique';
-
-      return res.status(409).json({
-        success: false,
-        message: `La valeur du champ "${champ}" existe déjà`
-      });
-    }
-
-    console.error('❌ Erreur création patient:', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Erreur lors de la création du patient',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-};
+});
 
 // ============================================================
 // GET /api/patients
 // ============================================================
-export const getPatients = async (req, res) => {
-  try {
+export const getPatients = asyncHandler(async (req, res) => {
     const {
       search,
       sexe,
@@ -200,8 +162,8 @@ export const getPatients = async (req, res) => {
       includeQRCode = 'false'
     } = req.query;
 
-    const pageNum = Math.max(1, parseInt(page, 10));
-    const limitNum = Math.min(1000, Math.max(1, parseInt(limit, 10)));
+    const pageNum = parseInt(page, 10) > 0 ? parseInt(page, 10) : 1;
+    const limitNum = parseInt(limit, 10) > 0 ? Math.min(1000, parseInt(limit, 10)) : 20;
     const skip = (pageNum - 1) * limitNum;
 
     const filter = {
@@ -264,35 +226,18 @@ export const getPatients = async (req, res) => {
       }
     });
 
-  } catch (error) {
-    console.error('❌ Erreur getPatients:', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Erreur lors de la récupération des patients',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-};
+});
 
 // ============================================================
 // GET /api/patients/:id
 // ============================================================
-export const getPatient = async (req, res) => {
-  try {
-    if (!isValidObjectId(req.params.id)) {
-      return res.status(400).json({
-        success: false,
-        message: 'ID patient invalide'
-      });
-    }
-
+export const getPatient = asyncHandler(async (req, res) => {
+    // On n'utilise PAS .lean() pour pouvoir sauvegarder les modifications
     const patient = await Patient.findOne({
       _id: req.params.id,
       actif: { $ne: false }
     })
-      .select('-__v')
-      .lean();
+      .select('-__v');
 
     if (!patient) {
       return res.status(404).json({
@@ -301,6 +246,7 @@ export const getPatient = async (req, res) => {
       });
     }
 
+    // Si le QR code est manquant, on le génère ET on le sauvegarde avant de répondre
     if (!patient.qrCode) {
       patient.qrCode = await generateQRCode({
         id: patient._id,
@@ -309,38 +255,19 @@ export const getPatient = async (req, res) => {
         prenom: patient.prenom
       }) || '';
 
-      Patient.findByIdAndUpdate(req.params.id, { qrCode: patient.qrCode })
-        .catch(err => console.error('⚠️ Sauvegarde QR échouée:', err.message));
+      await patient.save({ validateBeforeSave: false }); // On attend la sauvegarde
     }
 
     return res.json({
       success: true,
-      data: patient
+      data: patient.toObject() // On renvoie un objet simple
     });
-
-  } catch (error) {
-    console.error('❌ Erreur getPatient:', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Erreur lors de la récupération du patient',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-};
+});
 
 // ============================================================
 // PUT /api/patients/:id
 // ============================================================
-export const updatePatient = async (req, res) => {
-  try {
-    if (!isValidObjectId(req.params.id)) {
-      return res.status(400).json({
-        success: false,
-        message: 'ID patient invalide'
-      });
-    }
-
+export const updatePatient = asyncHandler(async (req, res) => {
     const patient = await Patient.findById(req.params.id);
 
     if (!patient || patient.actif === false) {
@@ -427,60 +354,29 @@ export const updatePatient = async (req, res) => {
 
     Object.assign(patient, updates);
     patient.actif = true;
+    
+    // On regénère le QR code avec les nouvelles informations
+    patient.qrCode = await generateQRCode({
+      id: patient._id,
+      numeroPatient: patient.numeroPatient,
+      nom: patient.nom,
+      prenom: patient.prenom
+    }) || patient.qrCode || '';
 
-    const updated = await patient.save();
-
-    updated.qrCode = await generateQRCode({
-      id: updated._id,
-      numeroPatient: updated.numeroPatient,
-      nom: updated.nom,
-      prenom: updated.prenom
-    }) || updated.qrCode || '';
-
-    await updated.save({ validateBeforeSave: false });
-
-    const response = updated.toObject();
-    delete response.qrCode;
-    delete response.__v;
+    const updatedPatient = await patient.save();
 
     return res.json({
       success: true,
       message: 'Patient modifié avec succès',
-      data: response
+      data: updatedPatient.toObject() // On renvoie l'objet complet, QR code inclus
     });
 
-  } catch (error) {
-    if (error.code === 11000) {
-      const champ = Object.keys(error.keyPattern || {})[0] || 'champ unique';
-
-      return res.status(409).json({
-        success: false,
-        message: `La valeur du champ "${champ}" existe déjà`
-      });
-    }
-
-    console.error('❌ Erreur updatePatient:', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Erreur lors de la modification du patient',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-};
+});
 
 // ============================================================
 // DELETE /api/patients/:id - soft delete
 // ============================================================
-export const deletePatient = async (req, res) => {
-  try {
-    if (!isValidObjectId(req.params.id)) {
-      return res.status(400).json({
-        success: false,
-        message: 'ID patient invalide'
-      });
-    }
-
+export const deletePatient = asyncHandler(async (req, res) => {
     const patient = await Patient.findById(req.params.id);
 
     if (!patient || patient.actif === false) {
@@ -501,22 +397,12 @@ export const deletePatient = async (req, res) => {
       message: 'Patient supprimé avec succès'
     });
 
-  } catch (error) {
-    console.error('❌ Erreur deletePatient:', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Erreur lors de la suppression du patient',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-};
+});
 
 // ============================================================
 // POST /api/patients/scan
 // ============================================================
-export const scanQRCode = async (req, res) => {
-  try {
+export const scanQRCode = asyncHandler(async (req, res) => {
     const { qrData } = req.body;
 
     if (!qrData) {
@@ -537,7 +423,7 @@ export const scanQRCode = async (req, res) => {
       });
     }
 
-    if (!data?.id || !isValidObjectId(data.id)) {
+    if (!data?.id) { // Le middleware validateObjectId s'en chargera si on l'ajoute
       return res.status(400).json({
         success: false,
         message: 'QR Code corrompu'
@@ -563,29 +449,12 @@ export const scanQRCode = async (req, res) => {
       data: patient
     });
 
-  } catch (error) {
-    console.error('❌ Erreur scanQRCode:', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Erreur scan QR',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-};
+});
 
 // ============================================================
 // GET /api/patients/:id/qrcode
 // ============================================================
-export const getPatientQRCode = async (req, res) => {
-  try {
-    if (!isValidObjectId(req.params.id)) {
-      return res.status(400).json({
-        success: false,
-        message: 'ID invalide'
-      });
-    }
-
+export const getPatientQRCode = asyncHandler(async (req, res) => {
     const patient = await Patient.findOne({
       _id: req.params.id,
       actif: { $ne: false }
@@ -616,12 +485,4 @@ export const getPatientQRCode = async (req, res) => {
       }
     });
 
-  } catch (error) {
-    console.error('❌ Erreur getPatientQRCode:', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Erreur QR Code'
-    });
-  }
-};
+});

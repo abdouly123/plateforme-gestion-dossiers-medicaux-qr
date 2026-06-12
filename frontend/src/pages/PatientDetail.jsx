@@ -14,9 +14,7 @@ import {
 export default function PatientDetail() {
   const { id }                          = useParams();
   const navigate                        = useNavigate();
-  const [patient, setPatient]           = useState(null);
   const [dossier, setDossier]           = useState(null);
-  const [hasDossier, setHasDossier]     = useState(false);
   const [loading, setLoading]           = useState(true);
   const [error, setError]               = useState(null);
   
@@ -24,7 +22,6 @@ export default function PatientDetail() {
   const [qrCode, setQrCode]             = useState(null);
   const [qrLoading, setQrLoading]       = useState(false);
 
-  const abortRef     = useRef(null);
   const hasFetchedRef = useRef(false);
 
   // ============================================================
@@ -37,50 +34,34 @@ export default function PatientDetail() {
       return;
     }
 
-    if (abortRef.current) abortRef.current.abort();
-    abortRef.current = new AbortController();
-
     try {
       setLoading(true);
       setError(null);
       setQrCode(null); // Reset QR
 
-      // ✅ CHANGEMENT 3 : Utiliser API (token injecté via intercepteur)
-      const signal = abortRef.current.signal;
-      const [patientRes, dossierRes] = await Promise.allSettled([
-        API.get(`/patients/${id}`, { signal }),
-        API.get(`/dossiers/patient/${id}`, { signal })
-      ]);
+      // ✅ CHANGEMENT 3 : Un seul appel API qui retourne toutes les infos nécessaires
+      const { data } = await API.get(`/dossiers/patient/${id}`);
 
-      if (patientRes.status === 'fulfilled' && patientRes.value.data?.success) {
-        const p = patientRes.value.data.data;
-        setPatient(p);
-        // Si le QR est déjà dans la réponse, on l'utilise
-        if (p?.qrCode) setQrCode(p.qrCode);
+      if (data.success && data.data) {
+        setDossier(data.data);
+        // Le patient est maintenant dans data.data.patient
+        // Le QR code est aussi dans data.data.patient.qrCode
+        if (data.data.patient?.qrCode) {
+          setQrCode(data.data.patient.qrCode);
+        }
       } else {
-        setError('Patient non trouvé');
-        setLoading(false);
-        return;
-      }
-
-      if (
-        dossierRes.status === 'fulfilled' &&
-        dossierRes.value.data?.success &&
-        dossierRes.value.data?.data
-      ) {
-        setDossier(dossierRes.value.data.data);
-        setHasDossier(true);
-      } else {
-        setDossier(null);
-        setHasDossier(false);
+        // Gère le cas où le backend renvoie une erreur (ex: patient non trouvé)
+        setError(data.message || 'Données non trouvées');
       }
 
     } catch (err) {
-      if (err.name === 'AbortError') return;
       if (err.response?.status === 401) {
         toast.error('❌ Session expirée');
         navigate('/login');
-      } else {
+      } else if (err.response?.status === 404) {
+        setError(err.response?.data?.message || 'Patient non trouvé');
+      }
+      else {
         setError(err.response?.data?.message || 'Erreur lors du chargement');
       }
     } finally {
@@ -111,15 +92,14 @@ export default function PatientDetail() {
     if (hasFetchedRef.current) return;
     hasFetchedRef.current = true;
     fetchPatientData();
-    return () => abortRef.current?.abort();
   }, [fetchPatientData]);
 
   // ✅ Si le patient est chargé mais sans QR, on le fetch
   useEffect(() => {
-    if (patient && !qrCode && !qrLoading) {
+    if (dossier?.patient && !qrCode && !qrLoading) {
       fetchQrCode();
     }
-  }, [patient, qrCode, qrLoading, fetchQrCode]);
+  }, [dossier, qrCode, qrLoading, fetchQrCode]);
 
   // ✅ Recalcul si l'ID change
   useEffect(() => {
@@ -148,15 +128,15 @@ export default function PatientDetail() {
   const downloadQR = () => {
     if (!qrCode) { toast.error('❌ QR Code non disponible'); return; }
     const link = document.createElement('a');
-    link.href = qrCode;
-    link.download = `qr-${patient?.numeroPatient || 'patient'}.png`;
+    link.href = qrCode; // qrCode est déjà dans l'état
+    link.download = `qr-${dossier?.patient?.numeroPatient || 'patient'}.png`;
     link.click();
     toast.success('✅ QR Code téléchargé');
   };
 
   const copyNumber = () => {
-    if (!patient?.numeroPatient) { toast.error('❌ Numéro non disponible'); return; }
-    navigator.clipboard.writeText(patient.numeroPatient);
+    if (!dossier?.patient?.numeroPatient) { toast.error('❌ Numéro non disponible'); return; }
+    navigator.clipboard.writeText(dossier.patient.numeroPatient);
     toast.success('✅ Numéro copié !');
   };
 
@@ -172,7 +152,7 @@ export default function PatientDetail() {
 
   const handleExportPDF = async () => {
     try {
-      await exportPatientPDF(patient);
+      await exportPatientPDF(dossier.patient);
       toast.success('✅ Fiche PDF générée !');
     } catch {
       toast.error('❌ Erreur lors de la génération du PDF');
@@ -180,8 +160,12 @@ export default function PatientDetail() {
   };
 
   const handleDossierAction = () => {
-    if (hasDossier) navigate(`/patients/${patient._id}/dossier`);
-    else navigate(`/patients/${patient._id}/dossier/new`);
+    // ✅ CHANGEMENT 5 : Utiliser la nouvelle logique `isNew`
+    if (dossier?.isNew) {
+      navigate(`/patients/${dossier.patient._id}/dossier/new`);
+    } else {
+      navigate(`/patients/${dossier.patient._id}/dossier`);
+    }
   };
 
   // ─── ÉTATS ───────────────────────────────────────────────
@@ -212,7 +196,10 @@ export default function PatientDetail() {
     </>
   );
 
-  if (!patient) return null;
+  // ✅ CHANGEMENT 6 : La condition de garde est maintenant sur dossier et dossier.patient
+  if (!dossier || !dossier.patient) return null;
+
+  const patient = dossier.patient; // Raccourci pour une meilleure lisibilité
 
   // ─── RENDU PRINCIPAL ─────────────────────────────────────
   return (
@@ -242,21 +229,19 @@ export default function PatientDetail() {
                       <DocumentDuplicateIcon className="h-4 w-4" />
                     </button>
                   </div>
-                  <span className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-semibold ${
-                    hasDossier ? 'bg-green-400 text-white' : 'bg-yellow-400 text-gray-800'
-                  }`}>
-                    {hasDossier ? '✅ Dossier médical créé' : '⚠️ Aucun dossier médical'}
+                  <span className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-semibold ${!dossier.isNew ? 'bg-green-400 text-white' : 'bg-yellow-400 text-gray-800'
+                    }`}>
+                    {!dossier.isNew ? '✅ Dossier médical créé' : '⚠️ Aucun dossier médical'}
                   </span>
                 </div>
               </div>
 
               <div className="flex gap-2 flex-wrap justify-end">
                 <button onClick={handleDossierAction}
-                  className={`px-4 py-2 rounded-lg flex items-center gap-2 font-semibold transition ${
-                    hasDossier ? 'bg-blue-500 hover:bg-blue-600 text-white' : 'bg-green-500 hover:bg-green-600 text-white'
+                  className={`px-4 py-2 rounded-lg flex items-center gap-2 font-semibold transition ${!dossier.isNew ? 'bg-blue-500 hover:bg-blue-600 text-white' : 'bg-green-500 hover:bg-green-600 text-white'
                   }`}>
                   <DocumentTextIcon className="h-5 w-5" />
-                  <span className="hidden sm:inline">{hasDossier ? 'Voir Dossier' : 'Créer Dossier'}</span>
+                  <span className="hidden sm:inline">{!dossier.isNew ? 'Voir Dossier' : 'Créer Dossier'}</span>
                 </button>
                 <button onClick={() => navigate(`/patients/${patient._id}/edit`)}
                   className="bg-white text-indigo-600 hover:bg-gray-100 px-4 py-2 rounded-lg flex items-center gap-2 font-semibold transition">
@@ -324,7 +309,7 @@ export default function PatientDetail() {
               </div>
             </div>
 
-            {hasDossier && dossier && (
+            {!dossier.isNew && (
               <div className="bg-green-50 border border-green-200 rounded-lg p-6 mb-8">
                 <h2 className="text-xl font-semibold text-gray-900 mb-4">📋 Résumé du Dossier Médical</h2>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
@@ -340,7 +325,7 @@ export default function PatientDetail() {
               </div>
             )}
 
-            {!hasDossier && (
+            {dossier.isNew && (
               <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6 mb-8">
                 <h2 className="text-xl font-semibold text-gray-900 mb-2">⚠️ Aucun dossier médical</h2>
                 <p className="text-gray-600 mb-4">Ce patient n'a pas encore de dossier médical.</p>

@@ -43,7 +43,7 @@ const PatientSchema = new mongoose.Schema({
 
   sexe: {
     type: String,
-    enum: ['Homme', 'Femme'],
+    enum: ['Homme', 'Femme', 'Masculin', 'Féminin'],
     required: true
   },
 
