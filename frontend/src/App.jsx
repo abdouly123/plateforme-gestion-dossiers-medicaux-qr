@@ -14,6 +14,7 @@ import PatientDossier from './pages/PatientDossier';
 import CreateDossier from './pages/CreateDossier';
 import DossierConsultations from './pages/DossierConsultations';
 import DossierFichiers from './pages/DossierFichiers';
+import Scanner from './pages/Scanner';
 
 // Protected Route Component
 const ProtectedRoute = ({ children }) => {
@@ -155,6 +156,7 @@ function App() {
         {/* ============================================ */}
         {/* 404 - CATCH ALL */}
         {/* ============================================ */}
+        <Route path="/scanner" element={<ProtectedRoute><Scanner /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AuthProvider>

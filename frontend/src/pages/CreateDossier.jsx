@@ -1,421 +1,192 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useNavigate }                    from 'react-router-dom';
-import API                                            from '../services/api';
-import toast                                          from 'react-hot-toast';
-import Navbar                                         from '../components/Navbar';
-import { ArrowLeftIcon }                              from '@heroicons/react/24/outline';
+import { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import API from '../services/api';
+import toast from 'react-hot-toast';
+import Navbar from '../components/Navbar';
+import { ArrowLeftIcon } from '@heroicons/react/24/outline';
 
-export default function CreateDossier() {
+const CreateDossier = () => {
+  const navigate = useNavigate();
   const { patientId } = useParams();
-  const navigate      = useNavigate();
-  const fetchedRef    = useRef(false);
+  const [loading, setLoading] = useState(false);
+  const [patientData, setPatientData] = useState(null);
 
-  const [patient,  setPatient]  = useState(null);
-  const [loading,  setLoading]  = useState(true);
-  const [error,    setError]    = useState(null);
-  const [submitting, setSubmitting] = useState(false);
+  useEffect(() => {
+    if (patientId) {
+      fetchPatientInfo();
+    }
+  }, [patientId]);
 
-  const [formData, setFormData] = useState({
-    antecedentsPersonnels:  '',
-    antecedentsFamiliaux:   '',
-    medicamentsActuels:     [],
-    notes:                  ''
-  });
-
-  const [newMed, setNewMed] = useState({
-    nom: '', dosage: '', frequence: ''
-  });
-
-  // ============================================================
-  // ✅ Charger patient + vérifier dossier (une seule fois)
-  // ============================================================
-  const fetchData = useCallback(async () => {
+  const fetchPatientInfo = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      setError(null);
-
-      if (!patientId) { setError('ID patient manquant'); setLoading(false); return; }
-
-      // ✅ Un seul appel API suffit grâce aux améliorations du backend
-      const { data } = await API.get(`/dossiers/patient/${patientId}`);
-
-      if (data.success && data.data) {
-        // Si le dossier n'est PAS nouveau (isNew: false), c'est qu'il existe déjà.
-        if (!data.data.isNew) {
-          // ✅ CORRECTION : Rediriger vers la page de détail du patient, qui affichera le dossier.
-          // La page de détail se chargera d'afficher le message approprié.
-          toast.error('Ce patient a déjà un dossier. Redirection...');
-          navigate(`/patients/${patientId}`);
-          return;
-        }
-        // Le patient existe et n'a pas de dossier, on peut continuer.
-        setPatient(data.data.patient);
-      } else {
-        // Gère le cas où le patient lui-même n'est pas trouvé.
-        setError(data.message || 'Patient non trouvé');
-      }
-
-    } catch (err) {
-      if (err.response?.status === 401) {
-        navigate('/login');
-      } else {
-        setError(err.response?.data?.message || 'Erreur lors du chargement');
-      }
+      const { data } = await API.get(`/patients/${patientId}`);
+      setPatientData(data.data);
+    } catch (error) {
+      console.error('Erreur récupération patient:', error);
+      toast.error('Impossible de récupérer les infos du patient');
     } finally {
       setLoading(false);
     }
-  }, [patientId, navigate]);
-
-  useEffect(() => {
-    if (fetchedRef.current) return;
-    fetchedRef.current = true;
-    fetchData();
-  }, [fetchData]);
-
-  // ============================================================
-  // ✅ Handlers
-  // ============================================================
-  const handleInputChange = useCallback((e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-  }, []);
-
-  const handleMedChange = (e) => {
-    const { name, value } = e.target;
-    setNewMed(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleAddMed = (e) => {
-    e.preventDefault();
-    if (!newMed.nom.trim()) {
-      toast.error('❌ Entrez le nom du médicament');
-      return;
-    }
-    setFormData(prev => ({
-      ...prev,
-      medicamentsActuels: [...prev.medicamentsActuels, { ...newMed }]
-    }));
-    setNewMed({ nom: '', dosage: '', frequence: '' });
-    toast.success('✅ Médicament ajouté');
-  };
-
-  const handleRemoveMed = (idx) => {
-    setFormData(prev => ({
-      ...prev,
-      medicamentsActuels: prev.medicamentsActuels.filter((_, i) => i !== idx)
-    }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setLoading(true);
 
-    if (!formData.antecedentsPersonnels.trim() &&
-        !formData.antecedentsFamiliaux.trim()) {
-      toast.error('❌ Veuillez entrer au moins un antécédent');
-      return;
-    }
+    const form = new FormData(e.target);
 
-    setSubmitting(true);
+    const payload = {
+      patient: patientId,
+      informationsMedicales: form.get('informations') || '',
+      allergies: form.get('allergies')
+        ? form.get('allergies').split(',').map(s => s.trim()).filter(Boolean)
+        : [],
+      observations: form.get('observations') || ''
+    };
+
     try {
-      const { data } = await API.post(
-        '/dossiers',
-        { patient: patientId, ...formData },
-      );
+      const { data } = await API.post('/dossiers', payload);
 
-      if (data.success) {
-        toast.success('✅ Dossier créé avec succès !');
-        navigate(`/patients/${patientId}/dossier`);
-      }
-    } catch (err) {
-      if (err.response?.status === 401) {
-        navigate('/login');
-      } else if (err.response?.status === 409) {
-        toast.error('⚠️ Ce patient a déjà un dossier');
-        navigate(`/patients/${patientId}/dossier`);
-      } else {
-        toast.error(err.response?.data?.message || '❌ Erreur création dossier');
-      }
+      toast.success(data.message || 'Dossier créé avec succès');
+      navigate(`/patients/${patientId}/dossier-view`);
+    } catch (error) {
+      const msg =
+        error.response?.data?.message ||
+        error.message ||
+        'Erreur lors de la création du dossier';
+      toast.error(msg);
+      console.error('Erreur création:', error);
     } finally {
-      setSubmitting(false);
+      setLoading(false);
     }
   };
 
-  // ─── ÉTATS ───────────────────────────────────────────────────
-  if (loading) return (
-    <>
-      <Navbar />
-      <div className="flex justify-center items-center h-screen">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12
-                          border-b-2 border-indigo-600 mx-auto mb-4" />
-          <p className="text-gray-600">⏳ Chargement...</p>
+  if (loading && !patientData) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Navbar />
+        <div className="max-w-7xl mx-auto px-4 py-8 text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Chargement...</p>
         </div>
       </div>
-    </>
-  );
+    );
+  }
 
-  if (error) return (
-    <>
-      <Navbar />
-      <div className="max-w-2xl mx-auto px-4 py-8">
-        <button onClick={() => navigate('/patients')}
-          className="flex items-center text-gray-600 hover:text-gray-900 mb-4 font-semibold">
-          <ArrowLeftIcon className="h-5 w-5 mr-2" /> Retour
-        </button>
-        <div className="bg-red-50 border border-red-300 rounded-lg p-6">
-          <p className="text-red-600">{error}</p>
+  if (!patientData) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Navbar />
+        <div className="max-w-7xl mx-auto px-4 py-8 text-center">
+          <h1 className="text-2xl font-bold text-gray-900">Patient introuvable</h1>
+          <button
+            onClick={() => navigate('/')}
+            className="mt-4 inline-flex items-center text-indigo-600 hover:text-indigo-800"
+          >
+            <ArrowLeftIcon className="h-5 w-5 mr-1" /> Retour Dashboard
+          </button>
         </div>
       </div>
-    </>
-  );
-
-  if (!patient) return null;
-
-  // ─── FORMULAIRE ──────────────────────────────────────────────
-  const inputCls = 'w-full px-3 py-2 border border-gray-300 rounded-lg ' +
-                   'focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent';
+    );
+  }
 
   return (
-    <>
+    <div className="min-h-screen bg-gray-50">
       <Navbar />
       <div className="max-w-4xl mx-auto px-4 py-8">
-
-        {/* Retour */}
-        <button
-          onClick={() => navigate(`/patients/${patientId}`)}
-          className="flex items-center text-gray-600 hover:text-gray-900 mb-6 font-semibold"
-        >
-          <ArrowLeftIcon className="h-5 w-5 mr-2" />
-          Retour au patient
-        </button>
-
-        <div className="bg-white rounded-lg shadow-lg overflow-hidden">
-
-          {/* Header */}
-          <div className="bg-gradient-to-r from-indigo-600 to-blue-500 px-6 py-8">
-            <h1 className="text-3xl font-bold text-white">📋 Créer un Dossier Médical</h1>
-            <p className="text-indigo-100 mt-2">
-              {patient.prenom} {patient.nom}
+        <div className="mb-6 flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">
+              Créer un dossier médical
+            </h1>
+            <p className="text-gray-600 mt-1">
+              Informations initiales pour{' '}
+              <strong>
+                {patientData.prenom} {patientData.nom}
+              </strong>
             </p>
-            <p className="text-indigo-200 text-sm">N° {patient.numeroPatient}</p>
           </div>
-
-          <div className="p-6 md:p-8">
-
-            {/* Résumé patient */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8 p-5 bg-gray-50 rounded-lg">
-              {[
-                { label: 'Groupe sanguin', value: patient.groupeSanguin || 'Inconnu' },
-                { label: 'Sexe',           value: patient.sexe },
-                { label: 'Téléphone',      value: patient.telephone },
-                { label: 'Naissance',      value: new Date(patient.dateNaissance).toLocaleDateString('fr-FR') }
-              ].map(({ label, value }) => (
-                <div key={label}>
-                  <p className="text-xs text-gray-500 font-semibold uppercase">{label}</p>
-                  <p className="text-gray-900 font-medium mt-1">{value}</p>
-                </div>
-              ))}
-            </div>
-
-            <form onSubmit={handleSubmit} noValidate className="space-y-6">
-
-              {/* ✅ Antécédents personnels */}
-              <div>
-                <label
-                  htmlFor="antecedentsPersonnels"
-                  className="block text-sm font-semibold text-gray-700 mb-2"
-                >
-                  📝 Antécédents Personnels <span className="text-red-500">*</span>
-                </label>
-                <textarea
-                  id="antecedentsPersonnels"
-                  name="antecedentsPersonnels"
-                  value={formData.antecedentsPersonnels}
-                  onChange={handleInputChange}
-                  rows={4}
-                  placeholder="Ex: Diabète, Hypertension, Allergies..."
-                  className={inputCls}
-                />
-              </div>
-
-              {/* ✅ Antécédents familiaux */}
-              <div>
-                <label
-                  htmlFor="antecedentsFamiliaux"
-                  className="block text-sm font-semibold text-gray-700 mb-2"
-                >
-                  👨‍👩‍👧‍👦 Antécédents Familiaux
-                </label>
-                <textarea
-                  id="antecedentsFamiliaux"
-                  name="antecedentsFamiliaux"
-                  value={formData.antecedentsFamiliaux}
-                  onChange={handleInputChange}
-                  rows={4}
-                  placeholder="Ex: Cancer chez un parent, Maladie cardiaque..."
-                  className={inputCls}
-                />
-              </div>
-
-              {/* ✅ Médicaments */}
-              <div className="bg-blue-50 rounded-lg p-6 border-l-4 border-blue-600">
-                <h3 className="text-lg font-semibold text-gray-900 mb-4">💊 Médicaments Actuels</h3>
-
-                {/* Ajouter médicament */}
-                <div className="mb-4 p-4 bg-white rounded-lg border border-blue-200">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-
-                    {/* ✅ Nom médicament */}
-                    <div>
-                      <label
-                        htmlFor="med-nom"
-                        className="block text-xs font-semibold text-gray-600 mb-1"
-                      >
-                        Nom du médicament
-                      </label>
-                      <input
-                        id="med-nom"
-                        name="nom"
-                        type="text"
-                        autoComplete="off"
-                        value={newMed.nom}
-                        onChange={handleMedChange}
-                        placeholder="Ex: Paracétamol"
-                        className={inputCls}
-                      />
-                    </div>
-
-                    {/* ✅ Dosage */}
-                    <div>
-                      <label
-                        htmlFor="med-dosage"
-                        className="block text-xs font-semibold text-gray-600 mb-1"
-                      >
-                        Dosage
-                      </label>
-                      <input
-                        id="med-dosage"
-                        name="dosage"
-                        type="text"
-                        autoComplete="off"
-                        value={newMed.dosage}
-                        onChange={handleMedChange}
-                        placeholder="Ex: 500mg"
-                        className={inputCls}
-                      />
-                    </div>
-
-                    {/* ✅ Fréquence */}
-                    <div>
-                      <label
-                        htmlFor="med-frequence"
-                        className="block text-xs font-semibold text-gray-600 mb-1"
-                      >
-                        Fréquence
-                      </label>
-                      <input
-                        id="med-frequence"
-                        name="frequence"
-                        type="text"
-                        autoComplete="off"
-                        value={newMed.frequence}
-                        onChange={handleMedChange}
-                        placeholder="Ex: 2x/jour"
-                        className={inputCls}
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleAddMed}
-                    className="bg-blue-600 hover:bg-blue-700 text-white
-                               px-4 py-2 rounded-lg font-semibold transition"
-                  >
-                    ➕ Ajouter
-                  </button>
-                </div>
-
-                {/* Liste médicaments */}
-                {formData.medicamentsActuels.length > 0 ? (
-                  <div className="space-y-2">
-                    {formData.medicamentsActuels.map((med, idx) => (
-                      <div key={idx}
-                           className="flex justify-between items-center
-                                      bg-white p-3 rounded-lg border border-gray-200">
-                        <div>
-                          <p className="font-semibold text-gray-900">{med.nom}</p>
-                          <p className="text-sm text-gray-500">
-                            {med.dosage}{med.frequence ? ` — ${med.frequence}` : ''}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveMed(idx)}
-                          className="text-red-500 hover:text-red-700 font-bold text-lg"
-                          title="Supprimer"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-gray-400 text-center py-3 text-sm">
-                    Aucun médicament ajouté
-                  </p>
-                )}
-              </div>
-
-              {/* ✅ Notes */}
-              <div>
-                <label
-                  htmlFor="notes"
-                  className="block text-sm font-semibold text-gray-700 mb-2"
-                >
-                  📌 Notes Générales
-                </label>
-                <textarea
-                  id="notes"
-                  name="notes"
-                  value={formData.notes}
-                  onChange={handleInputChange}
-                  rows={4}
-                  placeholder="Autres informations importantes..."
-                  className={inputCls}
-                />
-              </div>
-
-              {/* Boutons */}
-              <div className="flex gap-3 pt-4">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="bg-green-600 hover:bg-green-700 disabled:bg-green-400
-                             text-white px-8 py-3 rounded-lg font-semibold transition
-                             flex items-center gap-2"
-                >
-                  {submitting ? (
-                    <>
-                      <div className="animate-spin rounded-full h-4 w-4
-                                      border-b-2 border-white" />
-                      Création...
-                    </>
-                  ) : '✅ Créer le Dossier'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate(`/patients/${patientId}`)}
-                  className="bg-gray-400 hover:bg-gray-500 text-white
-                             px-8 py-3 rounded-lg font-semibold transition"
-                >
-                  ❌ Annuler
-                </button>
-              </div>
-            </form>
-          </div>
+          <button
+            onClick={() => navigate(`/patients/${patientId}`)}
+            className="flex items-center gap-2 text-gray-600 hover:text-gray-900 bg-white px-4 py-2 rounded-lg shadow-sm"
+          >
+            <ArrowLeftIcon className="h-5 w-5" /> Annuler
+          </button>
         </div>
+
+        {/* Formulaire */}
+        <form
+          onSubmit={handleSubmit}
+          className="bg-white rounded-xl shadow-md p-6 space-y-6"
+        >
+          {/* Antécédents médicaux */}
+          <div>
+            <label
+              htmlFor="informations"
+              className="block text-sm font-medium text-gray-700 mb-2"
+            >
+              Antécédents médicaux
+            </label>
+            <textarea
+              id="informations"
+              name="informations"
+              rows="4"
+              className="w-full rounded-lg border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 border p-2"
+              placeholder="Décrivez les antécédents médicaux du patient..."
+            />
+          </div>
+
+          {/* Allergies */}
+          <div>
+            <label
+              htmlFor="allergies"
+              className="block text-sm font-medium text-gray-700 mb-2"
+            >
+              Allergies (séparées par des virgules)
+            </label>
+            <input
+              type="text"
+              id="allergies"
+              name="allergies"
+              className="w-full rounded-lg border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 border p-2"
+              placeholder="Ex: Pénicilline, Arachides, Pollen..."
+            />
+          </div>
+
+          {/* Observations générales */}
+          <div>
+            <label
+              htmlFor="observations"
+              className="block text-sm font-medium text-gray-700 mb-2"
+            >
+              Autres observations
+            </label>
+            <textarea
+              id="observations"
+              name="observations"
+              rows="3"
+              className="w-full rounded-lg border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 border p-2"
+              placeholder="Tout commentaire utile..."
+            />
+          </div>
+
+          {/* Bouton Submit */}
+          <div className="flex justify-end pt-4 border-t">
+            <button
+              type="submit"
+              disabled={loading}
+              className={`px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors ${
+                loading ? 'opacity-50 cursor-not-allowed' : ''
+              }`}
+            >
+              {loading ? 'Création en cours...' : 'Créer le dossier'}
+            </button>
+          </div>
+        </form>
       </div>
-    </>
+    </div>
   );
-}
+};
+
+export default CreateDossier;

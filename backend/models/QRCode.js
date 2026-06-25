@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 const QRCodeSchema = new mongoose.Schema({
   dossierMedical: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'DossierMedical',
+    ref: 'Dossier',
     required: true,
     index: true
   },

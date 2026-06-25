@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Bars3Icon, XMarkIcon, ArrowRightOnRectangleIcon } from '@heroicons/react/24/outline';
+import { Bars3Icon, XMarkIcon, ArrowRightOnRectangleIcon, QrCodeIcon } from '@heroicons/react/24/outline';
 import { useState } from 'react';
 
 export default function Navbar() {
@@ -47,7 +47,14 @@ export default function Navbar() {
                   onClick={() => navigate('/')}
                   className="hover:bg-indigo-700 px-4 py-2 rounded transition text-sm"
                 >
-                  📊 Dashboard
+                  📊 Tableau de bord
+                </button>
+                <button
+                  onClick={() => navigate('/scanner')}
+                  className="hover:bg-indigo-700 px-4 py-2 rounded transition text-sm flex items-center gap-1"
+                >
+                  <QrCodeIcon className="h-4 w-4" />
+                  Scanner
                 </button>
                 <button
                   onClick={() => navigate('/patients')}
@@ -109,37 +116,32 @@ export default function Navbar() {
                   👤 {user?.prenom} {user?.nom}
                 </p>
                 <button
-                  onClick={() => {
-                    navigate('/');
-                    setMobileOpen(false);
-                  }}
+                  onClick={() => { navigate('/'); setMobileOpen(false); }}
                   className="block w-full text-left hover:bg-indigo-600 px-4 py-2 rounded text-sm"
                 >
-                  📊 Dashboard
+                  📊 Tableau de bord
                 </button>
                 <button
-                  onClick={() => {
-                    navigate('/patients');
-                    setMobileOpen(false);
-                  }}
+                  onClick={() => { navigate('/scanner'); setMobileOpen(false); }}
+                  className="block w-full text-left hover:bg-indigo-600 px-4 py-2 rounded text-sm flex items-center gap-2"
+                >
+                  <QrCodeIcon className="h-4 w-4" />
+                  Scanner
+                </button>
+                <button
+                  onClick={() => { navigate('/patients'); setMobileOpen(false); }}
                   className="block w-full text-left hover:bg-indigo-600 px-4 py-2 rounded text-sm"
                 >
                   👥 Patients
                 </button>
                 <button
-                  onClick={() => {
-                    navigate('/statistics');
-                    setMobileOpen(false);
-                  }}
+                  onClick={() => { navigate('/statistics'); setMobileOpen(false); }}
                   className="block w-full text-left hover:bg-indigo-600 px-4 py-2 rounded text-sm"
                 >
                   📈 Statistiques
                 </button>
                 <button
-                  onClick={() => {
-                    handleLogout();
-                    setMobileOpen(false);
-                  }}
+                  onClick={() => { handleLogout(); setMobileOpen(false); }}
                   className="block w-full text-left bg-red-600 hover:bg-red-700 px-4 py-2 rounded text-sm"
                 >
                   Déconnexion
@@ -148,19 +150,13 @@ export default function Navbar() {
             ) : (
               <>
                 <button
-                  onClick={() => {
-                    navigate('/login');
-                    setMobileOpen(false);
-                  }}
+                  onClick={() => { navigate('/login'); setMobileOpen(false); }}
                   className="block w-full text-left hover:bg-indigo-600 px-4 py-2 rounded text-sm"
                 >
                   Connexion
                 </button>
                 <button
-                  onClick={() => {
-                    navigate('/register');
-                    setMobileOpen(false);
-                  }}
+                  onClick={() => { navigate('/register'); setMobileOpen(false); }}
                   className="block w-full text-left bg-white text-indigo-600 px-4 py-2 rounded font-semibold text-sm"
                 >
                   Inscription
