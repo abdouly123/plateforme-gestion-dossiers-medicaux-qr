@@ -618,7 +618,9 @@ export default function PatientDossier() {
               {[
                 { label: 'Créé le',    value: new Date(dossier.createdAt).toLocaleDateString('fr-FR') },
                 { label: 'Modifié le', value: new Date(dossier.updatedAt).toLocaleDateString('fr-FR') },
-                { label: 'Médecin',    value: dossier.medecin?.nom || 'Non assigné' }
+                { label: 'Médecin',    value: dossier.medecin
+                    ? `${dossier.medecin.prenom} ${dossier.medecin.nom}`
+                    : 'Non assigné' }
               ].map(({ label, value }) => (
                 <div key={label}>
                   <p className="text-gray-500 font-semibold">{label}</p>

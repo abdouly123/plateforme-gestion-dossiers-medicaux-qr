@@ -216,9 +216,9 @@ export default function PatientDetail() {
     if (!dossier?.patient) return;
 
     if (dossier.isNew) {
-      navigate(`/patients/${dossier.patient._id}/dossier/new`);
-    } else {
       navigate(`/patients/${dossier.patient._id}/dossier`);
+    } else {
+      navigate(`/patients/${dossier.patient._id}/dossier-view`);
     }
   };
 
@@ -374,23 +374,27 @@ export default function PatientDetail() {
                 <div className="space-y-4">
                   {[
                     {
-                      label: 'Sexe',
-                      value:
-                        patient.sexe === 'Masculin'
-                          ? '👨 Masculin'
-                          : '👩 Féminin',
+                      label: 'Âge',
+                      value: patient.dateNaissance
+                        ? `${calculateAge(patient.dateNaissance)} ans`
+                        : 'Non renseigné',
                     },
                     {
-                      label: 'Âge',
-                      value: `${calculateAge(patient.dateNaissance)} ans`,
+                      label: 'Sexe',
+                      value:
+                        ['Masculin', 'Homme'].includes(patient.sexe)
+                          ? '👨 Masculin' 
+                          : patient.sexe === 'Féminin' || patient.sexe === 'Femme'
+                          ? '👩 Féminin'
+                          : 'Non renseigné',
                     },
                     {
                       label: 'Date de naissance',
                       value: patient.dateNaissance
                         ? new Date(patient.dateNaissance).toLocaleDateString(
-                            'fr-FR'
+                            'fr-FR', { year: 'numeric', month: 'long', day: 'numeric' }
                           )
-                        : 'N/A',
+                        : 'Non renseigné',
                     },
                     {
                       label: 'Groupe sanguin',
@@ -497,7 +501,7 @@ export default function PatientDetail() {
                 </div>
 
                 <button
-                  onClick={() => navigate(`/patients/${patient._id}/dossier`)}
+                  onClick={() => navigate(`/patients/${patient._id}/dossier-view`)}
                   className="mt-4 bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg font-semibold transition"
                 >
                   📋 Voir le dossier complet
@@ -515,7 +519,7 @@ export default function PatientDetail() {
                   Ce patient n'a pas encore de dossier médical.
                 </p>
                 <button
-                  onClick={() => navigate(`/patients/${patient._id}/dossier/new`)}
+                  onClick={() => navigate(`/patients/${patient._id}/dossier`)}
                   className="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg font-semibold transition"
                 >
                   ➕ Créer le dossier médical

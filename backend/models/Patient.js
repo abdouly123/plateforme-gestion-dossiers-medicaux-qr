@@ -44,7 +44,13 @@ const PatientSchema = new mongoose.Schema({
   sexe: {
     type: String,
     enum: ['Homme', 'Femme', 'Masculin', 'Féminin'],
-    required: true
+    required: true,
+    set: (value) => {
+      // Normalise les anciennes valeurs vers les nouvelles
+      if (value === 'Homme') return 'Masculin';
+      if (value === 'Femme') return 'Féminin';
+      return value;
+    }
   },
 
   adresse: {

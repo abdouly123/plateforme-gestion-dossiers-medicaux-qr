@@ -18,10 +18,10 @@ const QRScanner = ({ onClose }) => {
         // On crée un conteneur dédié que React ne gère pas
         const container = document.createElement('div');
         container.id = 'qr-reader';
-        
+
         // On vide le conteneur actuel et on y injecte notre div
         if (containerRef.current) {
-          containerRef.current.innerHTML = '';
+          while (containerRef.current.firstChild) containerRef.current.removeChild(containerRef.current.firstChild);
           containerRef.current.appendChild(container);
         } else {
           console.error('Conteneur QR introuvable');

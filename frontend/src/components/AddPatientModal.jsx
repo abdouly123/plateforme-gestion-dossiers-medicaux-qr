@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { createPatient } from '../services/patient.service';
+import toast from 'react-hot-toast';
 
 function AddPatientModal({ closeModal, refreshPatients }) {
   const [formData, setFormData] = useState({
     nom: '', prenom: '', telephone: '',
-    sexe: '', adresse: ''
+    sexe: '', adresse: '', dateNaissance: ''
   });
   const [loading, setLoading] = useState(false);
 
@@ -21,8 +22,8 @@ function AddPatientModal({ closeModal, refreshPatients }) {
       refreshPatients();
       closeModal();
     } catch (error) {
-      console.error('Erreur ajout patient:', error);
-      alert('Erreur ajout patient');
+      const message = error.response?.data?.message || 'Une erreur est survenue lors de l\'ajout du patient.';
+      toast.error(`❌ ${message}`);
     } finally {
       setLoading(false);
     }
@@ -87,6 +88,25 @@ function AddPatientModal({ closeModal, refreshPatients }) {
               onChange={handleChange}
               required
               placeholder="+213 XX XX XX XX"
+              className="w-full border border-gray-300 px-3 py-2 rounded-lg
+                         focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            />
+          </div>
+
+          {/* ✅ Date de naissance */}
+          <div>
+            <label htmlFor="modal-dateNaissance" className="block text-sm font-semibold text-gray-700 mb-1">
+              Date de naissance <span className="text-red-500">*</span>
+            </label>
+            <input
+              id="modal-dateNaissance"
+              name="dateNaissance"
+              type="date"
+              autoComplete="bday"
+              value={formData.dateNaissance}
+              onChange={handleChange}
+              required
+              max={new Date().toISOString().split('T')[0]}
               className="w-full border border-gray-300 px-3 py-2 rounded-lg
                          focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             />

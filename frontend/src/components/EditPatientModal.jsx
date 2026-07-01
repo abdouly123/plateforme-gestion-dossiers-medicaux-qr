@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { updatePatient } from '../services/patient.service';
+import toast from 'react-hot-toast';
 
 function EditPatientModal({ patient, closeModal, refreshPatients }) {
   const [formData, setFormData] = useState({
@@ -27,8 +28,8 @@ function EditPatientModal({ patient, closeModal, refreshPatients }) {
       refreshPatients();
       closeModal();
     } catch (error) {
-      console.error('Erreur modification patient:', error);
-      alert('Erreur lors de la modification');
+      const message = error.response?.data?.message || 'Une erreur est survenue lors de la modification.';
+      toast.error(`❌ ${message}`);
     } finally {
       setLoading(false);
     }

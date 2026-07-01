@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
-import { useNavigate }                  from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 // ✅ CHANGEMENT 1 : Utiliser l'instance API configurée (token auto-injecté)
 import API                              from '../services/api';
 import Navbar                           from '../components/Navbar';
@@ -11,74 +11,54 @@ import {
 
 export default function Dashboard() {
   const navigate        = useNavigate();
-  const fetchedRef      = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [stats,   setStats]   = useState({
-    patients: 0, dossiers: 0,
-    consultations: 0, qrcodes: 0
+  // ✅ On utilise les noms de champs renvoyés par le backend
+  const [stats, setStats] = useState({
+    totalPatients: 0,
+    totalDossiers: 0,
+    totalConsultations: 0,
+    totalQRCodes: 0,
   });
 
   // ============================================================
-  // ✅ Fetch stats — UNE SEULE requête groupée
+  // ✅ Fetch stats — UNE SEULE requête groupée via le backend
   // ============================================================
   useEffect(() => {
-    if (fetchedRef.current) return;
-    fetchedRef.current = true;
+    const abortController = new AbortController();
 
     const fetchStats = async () => {
+      setLoading(true);
       try {
-        // ✅ CHANGEMENT 2 : API.get() injecte automatiquement le token via l'intercepteur
-        // Limit élevé pour capturer tous les patients/stats sans pagination manuelle
-        const [patientsRes, dossiersRes] = await Promise.allSettled([
-          API.get('/patients', { params: { limit: 1000 } }),
-          API.get('/dossiers')
-        ]);
-
-        // ✅ Patients
-        const patients = patientsRes.status === 'fulfilled'
-          ? patientsRes.value.data?.data || []
-          : [];
-
-        // ✅ Dossiers
-        const dossiers = dossiersRes.status === 'fulfilled'
-          ? dossiersRes.value.data?.data || []
-          : [];
-
-        // ✅ QR Codes : le backend en génère un automatiquement à la création
-        const qrcodes = patients.length;
-
-        // ✅ Consultations depuis les dossiers
-        const totalConsultations = dossiers.reduce(
-          (acc, d) => acc + (d.consultations?.length || 0), 0
-        );
-
-        setStats({
-          patients:      patients.length,
-          dossiers:      dossiers.length,
-          consultations: totalConsultations,
-          qrcodes
+        // ✅ On appelle la route /dashboard/stats qui fait tous les calculs
+        const { data } = await API.get('/dashboard/stats', {
+          signal: abortController.signal,
         });
-
+        if (data.success) setStats(data.data);
+        else throw new Error(data.message || 'Erreur API');
       } catch (err) {
-        console.error('❌ Erreur stats:', err);
-        setError('Impossible de charger les statistiques. Vérifie ta connexion au serveur.');
+        if (err.name !== 'CanceledError') {
+          console.error('❌ Erreur stats:', err);
+          setError('Impossible de charger les statistiques. Vérifie ta connexion au serveur.');
+        }
       } finally {
         setLoading(false);
       }
     };
 
     fetchStats();
+
+    return () => abortController.abort();
   }, []);
 
   // ============================================================
   // ✅ Cards stats
   // ============================================================
   const statsCards = [
-    { name: 'Les patients',     value: stats.patients,      icon: UserGroupIcon,   color: 'bg-blue-500',   link: '/patients'   },
-    { name: 'Dossiers médicaux',value: stats.dossiers,      icon: DocumentTextIcon,color: 'bg-green-500',  link: '/statistics' },
-    { name: 'Consultations',    value: stats.consultations, icon: CalendarIcon,    color: 'bg-purple-500', link: '/statistics' },
-    { name: 'Codes QR',         value: stats.qrcodes,       icon: QrCodeIcon,      color: 'bg-orange-500', link: '/patients'   }
+    { name: 'Les patients',     value: stats.totalPatients,      icon: UserGroupIcon,   color: 'bg-blue-500',   link: '/patients'   },
+    { name: 'Dossiers médicaux',value: stats.totalDossiers,      icon: DocumentTextIcon,color: 'bg-green-500',  link: '/statistics' },
+    { name: 'Consultations',    value: stats.totalConsultations, icon: CalendarIcon,    color: 'bg-purple-500', link: '/statistics' },
+    { name: 'Codes QR',         value: stats.totalQRCodes,       icon: QrCodeIcon,      color: 'bg-orange-500', link: '/patients'   }
   ];
 
   // ─── ERREUR GLOBALLE ──────────────────────────────────────
@@ -206,10 +186,10 @@ export default function Dashboard() {
           <h2 className="text-2xl font-bold text-gray-900 mb-6">📊 Résumé de l'activité</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             {[
-              { label: 'Patients enregistrés', value: stats.patients,      color: 'text-blue-600'   },
-              { label: 'Dossiers créés',        value: stats.dossiers,      color: 'text-green-600'  },
-              { label: 'Consultations',         value: stats.consultations, color: 'text-purple-600' },
-              { label: 'QR Codes générés',      value: stats.qrcodes,       color: 'text-orange-600' }
+              { label: 'Patients enregistrés', value: stats.totalPatients,      color: 'text-blue-600'   },
+              { label: 'Dossiers créés',        value: stats.totalDossiers,      color: 'text-green-600'  },
+              { label: 'Consultations',         value: stats.totalConsultations, color: 'text-purple-600' },
+              { label: 'QR Codes générés',      value: stats.totalQRCodes,       color: 'text-orange-600' }
             ].map(({ label, value, color }) => (
               <div key={label} className="text-center">
                 <p className={`text-3xl font-bold ${color}`}>

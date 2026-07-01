@@ -1,50 +1,56 @@
 import Patient from '../models/Patient.js';
 import Dossier from '../models/Dossier.js';
 import Consultation from '../models/Consultation.js';
+import mongoose from 'mongoose';
 
 // ✅ GET - Statistiques Dashboard
 export const getDashboardStats = async (req, res) => {
   try {
-    // =====================
-    // TOTAL PATIENTS
-    // =====================
-    const totalPatients = await Patient.countDocuments();
+    // Exécute toutes les requêtes en parallèle pour de meilleures performances
+    const [
+      activePatients, // On récupère les patients actifs
+      totalConsultations,
+      hommes,
+      femmes,
+      groupesSanguins,
+      patientsParMois,
+      consultationsParMois,
+    ] = await Promise.all([
+      Patient.find({ actif: { $ne: false } }).select('_id').lean(),
+      Consultation.countDocuments(),
+      // ✅ Gère les anciennes et nouvelles valeurs pour le sexe
+      Patient.countDocuments({ sexe: { $in: ['Homme', 'Masculin'] } }),
+      Patient.countDocuments({ sexe: { $in: ['Femme', 'Féminin'] } }),
+      // ✅ Répartition par groupe sanguin
+      Patient.aggregate([
+        { $match: { actif: { $ne: false } } },
+        { $group: { _id: '$groupeSanguin', value: { $sum: 1 } } },
+        { $project: { name: '$_id', value: 1, _id: 0 } },
+        { $sort: { name: 1 } },
+      ]),
+      // ✅ Patients par mois sur les 12 derniers mois
+      Patient.aggregate([
+        { $match: { createdAt: { $gte: new Date(new Date().setFullYear(new Date().getFullYear() - 1)) } } },
+        { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } }, patients: { $sum: 1 } } },
+        { $project: { mois: '$_id', patients: 1, _id: 0 } },
+        { $sort: { mois: 1 } },
+      ]),
+      // ✅ Consultations par mois sur les 12 derniers mois
+      Consultation.aggregate([
+        { $match: { date: { $gte: new Date(new Date().setFullYear(new Date().getFullYear() - 1)) } } },
+        { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$date' } }, consultations: { $sum: 1 } } },
+        { $project: { mois: '$_id', consultations: 1, _id: 0 } },
+        { $sort: { mois: 1 } },
+      ]),
+    ]);
 
-    // =====================
-    // TOTAL DOSSIERS
-    // =====================
-    const totalDossiers = await Dossier.countDocuments();
+    const activePatientIds = activePatients.map(p => p._id);
 
-    // =====================
-    // HOMMES / FEMMES
-    // =====================
-    const hommes = await Patient.countDocuments({
-      sexe: 'Homme'
-    });
-
-    const femmes = await Patient.countDocuments({
-      sexe: 'Femme'
-    });
-
-    // =====================
-    // PATIENTS RÉCENTS
-    // =====================
-    const recentPatients = await Patient.find()
-      .sort({ createdAt: -1 })
-      .limit(5);
-
-    // =====================
-    // TOTAL CONSULTATIONS
-    // =====================
-    const totalConsultations = await Consultation.countDocuments();
-
-    // =====================
-    // CONSULTATIONS RÉCENTES
-    // =====================
-    const recentConsultations = await Consultation.find()
-      .populate('patient', 'nom prenom')
-      .sort({ date: -1 })
-      .limit(5);
+    // ✅ On compte les dossiers et QR codes uniquement pour les patients actifs
+    const [totalDossiers, totalQRCodes] = await Promise.all([
+      Dossier.countDocuments({ patient: { $in: activePatientIds } }),
+      Patient.countDocuments({ _id: { $in: activePatientIds }, qrCode: { $exists: true, $ne: '' } }),
+    ]);
 
     // =====================
     // RESPONSE
@@ -53,14 +59,18 @@ export const getDashboardStats = async (req, res) => {
       success: true,
       message: '✅ Statistiques récupérées',
       data: {
-        totalPatients,
+        totalPatients: activePatients.length,
         totalDossiers,
-        hommes,
-        femmes,
         totalConsultations,
-        recentPatients,
-        recentConsultations
-      }
+        totalQRCodes,
+        patientsParMois,
+        consultationsParMois,
+        repartitionSexe: [
+          { name: 'Hommes', value: hommes },
+          { name: 'Femmes', value: femmes },
+        ],
+        groupesSanguins,
+      },
     });
   } catch (error) {
     console.error('❌ Erreur getDashboardStats:', error);

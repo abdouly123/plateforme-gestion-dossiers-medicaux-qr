@@ -25,30 +25,25 @@ export const getDossierByPatient = asyncHandler(async (req, res) => {
   console.log('📍 Recherche dossier pour patient:', patientId);
 
   const dossier = await Dossier.findOne({ patient: patientId })
-    .populate('patient', 'nom prenom numeroPatient groupeSanguin telephone email allergies')
+    .populate('patient') // ✅ On récupère TOUS les champs du patient
+    .populate('medecin', 'nom prenom specialite') // ✅ On charge aussi les infos du médecin
     .populate({
       path: 'consultations',
       populate: { path: 'patient', select: 'nom prenom' },
     });
 
-  // Si aucun dossier n'est trouvé, nous allons quand même vérifier si le patient existe
-  // et renvoyer une structure de données cohérente au frontend.
   if (!dossier) {
     console.log('⚠️ Aucun dossier trouvé pour patient:', patientId);
-    const patient = await Patient.findById(patientId)
-      .select('nom prenom numeroPatient groupeSanguin telephone email allergies')
-      .lean();
+    // ✅ On récupère TOUS les champs du patient même sans dossier
+    const patient = await Patient.findById(patientId).lean();
 
-    // Si même le patient n'existe pas, on ne peut rien faire.
     if (!patient) {
       return res.status(404).json({ success: false, message: 'Patient non trouvé' });
     }
 
-    // Le patient existe, mais n'a pas de dossier. On prépare une réponse pour le frontend.
     return res.status(200).json({
       success: true,
       message: 'Aucun dossier créé pour ce patient',
-      // On renvoie un objet "dossier vide" pour que le frontend puisse l'utiliser
       data: { patient, consultations: [], isNew: true },
     });
   }

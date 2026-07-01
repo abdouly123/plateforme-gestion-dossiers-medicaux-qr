@@ -1,11 +1,9 @@
 import { useState }      from 'react';
 import { useNavigate }   from 'react-router-dom';
-import axios             from 'axios';
+import API               from '../services/api';
 import toast             from 'react-hot-toast';
 import Navbar            from '../components/Navbar';
 import { ArrowLeftIcon } from '@heroicons/react/24/outline';
-
-const API_URL = 'http://localhost:5000/api';
 
 // ✅ Champs du formulaire avec id/name/autocomplete
 const CHAMPS = [
@@ -63,10 +61,7 @@ export default function AddPatient() {
 
     setLoading(true);
     try {
-      const token    = localStorage.getItem('token');
-      const response = await axios.post(`${API_URL}/patients`, form, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await API.post('/patients', form);
 
       if (response.data.success) {
         toast.success('✅ Patient créé avec succès !');
